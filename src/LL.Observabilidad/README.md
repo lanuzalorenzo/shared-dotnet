@@ -10,8 +10,15 @@ nunca copia la carga.
   escucha el colector de la plataforma.
 - Los contadores `eventos.publicados`, `eventos.reclamados`,
   `eventos.aplicados`, `eventos.fallidos` y `eventos.muertos`.
+- Los contadores de señal `eventos.reentregas` y `eventos.leases.vencidos`.
+- Los histogramas de duración `evento.aplicar.duracion`,
+  `evento.exportar.duracion`, `evento.comprobar.duracion` y
+  `evento.commitear.duracion`, en milisegundos.
 - Actividades para publicar, reclamar, ack y nack, con `evento.id` como
   etiqueta; reclamar añade `evento.tipo` e `intentos`.
+- La actividad raíz `eventos.procesar` para el consumidor, con `evento.id` e
+  `intentos`; agrupa las fases locales sin duplicar el `ack` o el `nack` que
+  emite la API.
 - Tramos hijos opcionales `evento.aplicar`, `evento.exportar`,
   `evento.comprobar` y `evento.commitear`, colgados de la entrega en curso.
   Son nombres de conveniencia para el consumidor; el contrato de la cola no
@@ -54,14 +61,19 @@ traza publicada:
 ```csharp
 using var actividad = _telemetria.Continuar(Nombres.Ack, sobre);
 
-using (var aplicar = _telemetria.Aplicar(sobre.EventoId))
+using (var aplicar = _telemetria.MedirAplicar(sobre.EventoId))
 {
-    // Aplica el cambio. El tramo es opcional: el contrato de la cola no lo exige.
+    // Aplica el cambio. El tramo es opcional y la duración va al histograma.
 }
 
 _telemetria.Aplicados.Add(1);
 Telemetria.EtiquetarEstado(actividad, "aceptado");
 ```
+
+Las señales de entrega se cuentan donde se conocen: el consumidor suma
+`Reentregas` cuando `intentos` es mayor que uno y la API suma `LeasesVencidos`
+al devolver a la cola un lease caducado. La primera no distingue un nack de un
+lease vencido; la segunda solo existe en la API.
 
 Las transiciones se registran con el identificador y sin la carga:
 
@@ -76,18 +88,22 @@ _registro.Aplicado(evento.Id, evento.Tipo);
 | Tipo | Nombre |
 |---|---|
 | Fuente y medidor | `EventosApi` |
-| Actividades | `eventos.publicar`, `eventos.reclamar`, `eventos.ack`, `eventos.nack` |
+| Actividades | `eventos.publicar`, `eventos.reclamar`, `eventos.ack`, `eventos.nack`, `eventos.procesar` |
 | Tramos hijos (opcionales) | `evento.aplicar`, `evento.exportar`, `evento.comprobar`, `evento.commitear` |
 | Etiquetas | `evento.id`, `evento.tipo`, `evento.estado`, `intentos` |
-| Contadores | `eventos.publicados`, `eventos.reclamados`, `eventos.aplicados`, `eventos.fallidos`, `eventos.muertos` |
+| Contadores | `eventos.publicados`, `eventos.reclamados`, `eventos.aplicados`, `eventos.fallidos`, `eventos.muertos`, `eventos.reentregas`, `eventos.leases.vencidos` |
+| Histogramas | `evento.aplicar.duracion`, `evento.exportar.duracion`, `evento.comprobar.duracion`, `evento.commitear.duracion` (ms) |
 
 El contrato de la cola fija la fuente `EventosApi`, la etiqueta `evento.id` y
-los cinco contadores. Las etiquetas `evento.tipo`, `evento.estado` e `intentos`
-son apoyo de las actividades; el contrato solo exige `evento.id`. Las
-actividades de operación reproducen las que ya usa el servicio. Los tramos
-hijos no forman parte de ese contrato: son una convención del paquete para que
-las fases del consumidor se vean en la misma traza, y un consumidor que no los
-use no incumple nada.
+los cinco contadores de transición. Los contadores de señal y los histogramas
+son una ampliación aditiva del [ADR 0010](../../docs/adr/0010-duraciones-y-reentregas.md):
+un colector que ya escucha la fuente los recibe sin configuración nueva. Las
+etiquetas `evento.tipo`, `evento.estado` e `intentos` son apoyo de las
+actividades; el contrato solo exige `evento.id`. Las actividades de operación
+reproducen las que ya usa el servicio. Los tramos hijos no forman parte de ese
+contrato: son una convención del paquete para que las fases del consumidor se
+vean en la misma traza, y un consumidor que no los use no incumple nada. Los
+histogramas no llevan `evento.id` para no crear una serie por evento.
 
 El nombre de la fuente se puede cambiar con
 `AddObservabilidad(opciones => opciones.NombreDeLaFuente = "OtraFuente")`. Es
@@ -114,7 +130,8 @@ contadores conservan sus nombres porque son el contrato.
 |---|---|---|
 | Nombres, etiquetas y actividades | Validado | pruebas de `TelemetriaTest` |
 | Tramos hijos opcionales | Validado | prueba de `TelemetriaTest`; son convención del consumidor |
-| Contadores | Validado | prueba con `MeterListener` |
+| Duraciones de fase | Validado | prueba con `MeterListener`: el tramo registra al liberarse |
+| Contadores | Validado | prueba con `MeterListener`; incluye reentregas y leases vencidos |
 | Redacción de la carga | Validado | prueba con logger capturador: el marcador no aparece y el identificador sí |
 | Propagación publicar → ack | Parcial | misma traza en proceso; falta que el contrato de la cola transporte el sobre |
 | Exportador y colector | Diseño | lo monta el consumidor; el paquete no lo incluye |
