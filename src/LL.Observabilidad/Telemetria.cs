@@ -5,10 +5,10 @@ namespace LL.Observabilidad;
 
 /// <summary>
 /// Fuente única de trazas y métricas de la cola de eventos. Declara el
-/// <see cref="ActivitySource"/> y el <see cref="Meter"/> con el mismo nombre y
-/// los contadores del contrato; los consumidores no crean instrumentos ni
-/// nombres sueltos. Los tramos hijos son opcionales y no forman parte del
-/// contrato de la cola.
+/// <see cref="ActivitySource"/> y el <see cref="Meter"/> con el mismo nombre,
+/// los contadores de transición, las señales de entrega y los histogramas de
+/// duración; los consumidores no crean instrumentos ni nombres sueltos. Los
+/// tramos hijos son opcionales y no forman parte del contrato de la cola.
 /// </summary>
 public sealed class Telemetria : IDisposable
 {
@@ -30,6 +30,24 @@ public sealed class Telemetria : IDisposable
         Aplicados = Medidor.CreateCounter<long>(Nombres.Aplicados);
         Fallidos = Medidor.CreateCounter<long>(Nombres.Fallidos);
         Muertos = Medidor.CreateCounter<long>(Nombres.Muertos);
+        Reentregas = Medidor.CreateCounter<long>(Nombres.Reentregas);
+        LeasesVencidos = Medidor.CreateCounter<long>(Nombres.LeasesVencidos);
+        DuracionAplicar = Medidor.CreateHistogram<double>(
+            Nombres.DuracionAplicar,
+            unit: "ms",
+            description: "Duración de la aplicación de un evento.");
+        DuracionExportar = Medidor.CreateHistogram<double>(
+            Nombres.DuracionExportar,
+            unit: "ms",
+            description: "Duración de la exportación de un evento.");
+        DuracionComprobar = Medidor.CreateHistogram<double>(
+            Nombres.DuracionComprobar,
+            unit: "ms",
+            description: "Duración de la comprobación de un evento.");
+        DuracionCommitear = Medidor.CreateHistogram<double>(
+            Nombres.DuracionCommitear,
+            unit: "ms",
+            description: "Duración del commit de un evento.");
     }
 
     /// <summary>Nombre común de la fuente y del medidor.</summary>
@@ -55,6 +73,24 @@ public sealed class Telemetria : IDisposable
 
     /// <summary>Eventos apartados en muerto.</summary>
     public Counter<long> Muertos { get; }
+
+    /// <summary>Entregas repetidas desde el consumidor.</summary>
+    public Counter<long> Reentregas { get; }
+
+    /// <summary>Leases caducados devueltos a la cola por la API.</summary>
+    public Counter<long> LeasesVencidos { get; }
+
+    /// <summary>Duración de la fase de aplicación, en milisegundos.</summary>
+    public Histogram<double> DuracionAplicar { get; }
+
+    /// <summary>Duración de la fase de exportación, en milisegundos.</summary>
+    public Histogram<double> DuracionExportar { get; }
+
+    /// <summary>Duración de la fase de comprobación, en milisegundos.</summary>
+    public Histogram<double> DuracionComprobar { get; }
+
+    /// <summary>Duración de la fase de commit, en milisegundos.</summary>
+    public Histogram<double> DuracionCommitear { get; }
 
     /// <summary>Abre una actividad sin etiquetas propias.</summary>
     public Activity? Empezar(string operacion, ActivityKind tipo = ActivityKind.Internal)
@@ -133,6 +169,15 @@ public sealed class Telemetria : IDisposable
         return Cierre(Nombres.Nack, eventoId, intentos);
     }
 
+    /// <summary>
+    /// Abre la actividad raíz del procesamiento en el consumidor. El ack y el
+    /// nack reales los emite la API; este tramo solo agrupa las fases locales.
+    /// </summary>
+    public Activity? Procesar(string eventoId, int? intentos = null)
+    {
+        return Cierre(Nombres.Procesar, eventoId, intentos);
+    }
+
     /// <summary>Abre el tramo hijo opcional de aplicación del evento.</summary>
     public Activity? Aplicar(string? eventoId = null)
     {
@@ -156,6 +201,34 @@ public sealed class Telemetria : IDisposable
     {
         return Empezar(Nombres.Commitear, eventoId);
     }
+
+    /// <summary>
+    /// Mide la fase de aplicación: abre su tramo y registra la duración al
+    /// liberar el <see cref="Tramo"/>.
+    /// </summary>
+    public Tramo MedirAplicar(string? eventoId = null) =>
+        new(Empezar(Nombres.Aplicar, eventoId), DuracionAplicar);
+
+    /// <summary>
+    /// Mide la fase de exportación: abre su tramo y registra la duración al
+    /// liberar el <see cref="Tramo"/>.
+    /// </summary>
+    public Tramo MedirExportar(string? eventoId = null) =>
+        new(Empezar(Nombres.Exportar, eventoId), DuracionExportar);
+
+    /// <summary>
+    /// Mide la fase de comprobación: abre su tramo y registra la duración al
+    /// liberar el <see cref="Tramo"/>.
+    /// </summary>
+    public Tramo MedirComprobar(string? eventoId = null) =>
+        new(Empezar(Nombres.Comprobar, eventoId), DuracionComprobar);
+
+    /// <summary>
+    /// Mide la fase de commit: abre su tramo y registra la duración al liberar
+    /// el <see cref="Tramo"/>.
+    /// </summary>
+    public Tramo MedirCommitear(string? eventoId = null) =>
+        new(Empezar(Nombres.Commitear, eventoId), DuracionCommitear);
 
     /// <summary>Etiqueta el estado confirmado de una actividad ya abierta.</summary>
     public static void EtiquetarEstado(Activity? actividad, string? estado)
