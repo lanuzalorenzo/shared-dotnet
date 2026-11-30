@@ -8,6 +8,16 @@ on:
       - "eventos/v*"
       - "worker/v*"
       - "observabilidad/v*"
+  # Lanzamiento manual para probar el pipeline sin publicar: empaqueta, ejecuta
+  # las pruebas y el consumo, y se detiene antes del push. Una versión que ya
+  # existe no se puede validar así; usa una que aún no esté publicada. El worker
+  # exige que el cliente esté publicado en la misma versión.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag a validar, por ejemplo security/v0.5.0"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -31,7 +41,7 @@ jobs:
       - name: Resolver paquete y versión desde el tag
         id: target
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
           package="${TAG%%/*}"
@@ -118,6 +128,8 @@ jobs:
           dotnet run --project "$consumo/Consumo.csproj" -c Release --no-build
 
       - name: Publicar en GitHub Packages
+        # Un lanzamiento manual valida el pipeline; publicar sigue siendo cosa de un tag.
+        if: github.event_name == 'push'
         env:
           PACKAGE_ID: ${{ steps.target.outputs.package_id }}
           VERSION: ${{ steps.target.outputs.version }}
