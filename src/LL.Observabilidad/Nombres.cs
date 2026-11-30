@@ -1,11 +1,12 @@
 namespace LL.Observabilidad;
 
 /// <summary>
-/// Nombres de la fuente, las etiquetas, las actividades y los contadores.
-/// El contrato de la cola fija la fuente <c>EventosApi</c>, la etiqueta
-/// <c>evento.id</c> y los cinco contadores. Las actividades reproducen las
-/// operaciones del servicio; los tramos hijos son nombres de conveniencia
-/// para el consumidor, no obligaciones del paquete.
+/// Nombres de la fuente, las etiquetas, las actividades, los contadores y los
+/// histogramas. El contrato de la cola fija la fuente <c>EventosApi</c>, la
+/// etiqueta <c>evento.id</c> y los cinco contadores de transición; las señales
+/// de entrega y las duraciones son una ampliación aditiva. Las actividades
+/// reproducen las operaciones del servicio; los tramos hijos son nombres de
+/// conveniencia para el consumidor, no obligaciones del paquete.
 /// </summary>
 public static class Nombres
 {
@@ -37,6 +38,13 @@ public static class Nombres
     public const string Nack = "eventos.nack";
 
     /// <summary>
+    /// Actividad raíz del procesamiento en el consumidor. No sustituye a
+    /// <see cref="Ack"/> ni a <see cref="Nack"/>: esos los emite la API al
+    /// confirmar o rechazar la entrega.
+    /// </summary>
+    public const string Procesar = "eventos.procesar";
+
+    /// <summary>
     /// Tramo hijo de aplicación, opcional: describe una fase del consumidor y
     /// no forma parte del contrato de la cola.
     /// </summary>
@@ -60,6 +68,18 @@ public static class Nombres
     /// </summary>
     public const string Commitear = "evento.commitear";
 
+    /// <summary>Histograma de duración de la aplicación, en milisegundos.</summary>
+    public const string DuracionAplicar = "evento.aplicar.duracion";
+
+    /// <summary>Histograma de duración de la exportación, en milisegundos.</summary>
+    public const string DuracionExportar = "evento.exportar.duracion";
+
+    /// <summary>Histograma de duración de la comprobación, en milisegundos.</summary>
+    public const string DuracionComprobar = "evento.comprobar.duracion";
+
+    /// <summary>Histograma de duración del commit, en milisegundos.</summary>
+    public const string DuracionCommitear = "evento.commitear.duracion";
+
     /// <summary>Contador de eventos publicados.</summary>
     public const string Publicados = "eventos.publicados";
 
@@ -74,4 +94,16 @@ public static class Nombres
 
     /// <summary>Contador de eventos apartados en muerto.</summary>
     public const string Muertos = "eventos.muertos";
+
+    /// <summary>
+    /// Contador de entregas repetidas. Lo incrementa el consumidor cuando el
+    /// intento es mayor que uno; no distingue un nack de un lease vencido.
+    /// </summary>
+    public const string Reentregas = "eventos.reentregas";
+
+    /// <summary>
+    /// Contador de leases caducados devueltos a la cola. Lo incrementa la API,
+    /// que es quien conoce el motivo de la entrega abandonada.
+    /// </summary>
+    public const string LeasesVencidos = "eventos.leases.vencidos";
 }

@@ -10,11 +10,11 @@ internal sealed class EscuchaDeActividades : IDisposable
 {
     private readonly ActivityListener _escucha;
 
-    public EscuchaDeActividades()
+    public EscuchaDeActividades(string fuente = Nombres.Fuente)
     {
         _escucha = new ActivityListener
         {
-            ShouldListenTo = fuente => fuente.Name == Nombres.Fuente,
+            ShouldListenTo = origen => origen.Name == fuente,
             Sample = (ref ActivityCreationOptions<ActivityContext> _) =>
                 ActivitySamplingResult.AllDataAndRecorded,
             ActivityStopped = _ => { },
@@ -29,19 +29,28 @@ internal sealed class EscuchaDeActividades : IDisposable
     }
 }
 
-/// <summary>Escucha local de los contadores del medidor.</summary>
+/// <summary>Medida doble con su unidad y sus etiquetas, copiada al recibirla.</summary>
+internal sealed record MedidaDoble(
+    string Nombre,
+    double Valor,
+    string? Unidad,
+    IReadOnlyList<KeyValuePair<string, object?>> Etiquetas);
+
+/// <summary>Escucha local de los contadores e histogramas del medidor.</summary>
 internal sealed class EscuchaDeMetricas : IDisposable
 {
     private readonly ConcurrentDictionary<string, long> _valores = new();
+    private readonly ConcurrentDictionary<string, (double Suma, int Cuenta)> _dobles = new();
+    private readonly ConcurrentQueue<MedidaDoble> _medidas = new();
     private readonly MeterListener _escucha;
 
-    public EscuchaDeMetricas()
+    public EscuchaDeMetricas(string fuente = Nombres.Fuente)
     {
         _escucha = new MeterListener
         {
             InstrumentPublished = (instrumento, escucha) =>
             {
-                if (instrumento.Meter.Name == Nombres.Fuente)
+                if (instrumento.Meter.Name == fuente)
                 {
                     escucha.EnableMeasurementEvents(instrumento);
                 }
@@ -50,6 +59,18 @@ internal sealed class EscuchaDeMetricas : IDisposable
 
         _escucha.SetMeasurementEventCallback<long>((instrumento, valor, _, _) =>
             _valores.AddOrUpdate(instrumento.Name, valor, (_, actual) => actual + valor));
+        _escucha.SetMeasurementEventCallback<double>((instrumento, valor, etiquetas, _) =>
+        {
+            _dobles.AddOrUpdate(
+                instrumento.Name,
+                _ => (valor, 1),
+                (_, actual) => (actual.Suma + valor, actual.Cuenta + 1));
+            _medidas.Enqueue(new MedidaDoble(
+                instrumento.Name,
+                valor,
+                instrumento.Unit,
+                etiquetas.ToArray()));
+        });
         _escucha.Start();
     }
 
@@ -57,6 +78,18 @@ internal sealed class EscuchaDeMetricas : IDisposable
     {
         return _valores.GetValueOrDefault(nombre);
     }
+
+    public double SumaDoble(string nombre)
+    {
+        return _dobles.TryGetValue(nombre, out var valor) ? valor.Suma : 0;
+    }
+
+    public int CuentaDoble(string nombre)
+    {
+        return _dobles.TryGetValue(nombre, out var valor) ? valor.Cuenta : 0;
+    }
+
+    public IReadOnlyList<MedidaDoble> MedidasDobles => _medidas.ToArray();
 
     public void Dispose()
     {

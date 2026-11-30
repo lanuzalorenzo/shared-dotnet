@@ -28,6 +28,7 @@ public sealed class TelemetriaTest
         Assert.Equal("eventos.reclamar", Nombres.Reclamar);
         Assert.Equal("eventos.ack", Nombres.Ack);
         Assert.Equal("eventos.nack", Nombres.Nack);
+        Assert.Equal("eventos.procesar", Nombres.Procesar);
         Assert.Equal("evento.aplicar", Nombres.Aplicar);
         Assert.Equal("evento.exportar", Nombres.Exportar);
         Assert.Equal("evento.comprobar", Nombres.Comprobar);
@@ -87,6 +88,15 @@ public sealed class TelemetriaTest
             Assert.Equal("evt_01", nack.GetTagItem("evento.id"));
             Assert.Equal(2, nack.GetTagItem("intentos"));
         }
+
+        using (var procesar = telemetria.Procesar("evt_01", 3))
+        {
+            Assert.NotNull(procesar);
+            Assert.Equal("eventos.procesar", procesar.OperationName);
+            Assert.Equal(Telemetria.TipoDeCierre, procesar.Kind);
+            Assert.Equal("evt_01", procesar.GetTagItem("evento.id"));
+            Assert.Equal(3, procesar.GetTagItem("intentos"));
+        }
     }
 
     [Fact]
@@ -121,8 +131,9 @@ public sealed class TelemetriaTest
     [Fact]
     public void Counts_the_transitions()
     {
-        using var escucha = new EscuchaDeMetricas();
-        using var telemetria = new Telemetria();
+        var fuente = FuenteAislada();
+        using var escucha = new EscuchaDeMetricas(fuente);
+        using var telemetria = new Telemetria(fuente);
 
         telemetria.Publicados.Add(1);
         telemetria.Reclamados.Add(2);
@@ -136,6 +147,83 @@ public sealed class TelemetriaTest
         Assert.Equal(4, escucha.Valor("eventos.fallidos"));
         Assert.Equal(5, escucha.Valor("eventos.muertos"));
     }
+
+    [Fact]
+    public void Measures_each_step_and_records_its_duration()
+    {
+        var fuente = FuenteAislada();
+        using var actividades = new EscuchaDeActividades(fuente);
+        using var metricas = new EscuchaDeMetricas(fuente);
+        using var telemetria = new Telemetria(fuente);
+        using var entrega = telemetria.Reclamar("evt_01", "pedido.creado", 1);
+        Assert.NotNull(entrega);
+
+        using (var aplicar = telemetria.MedirAplicar("evt_01"))
+        {
+            AssertTramo(entrega, aplicar.Actividad, "evento.aplicar");
+            Assert.Equal(0, metricas.CuentaDoble("evento.aplicar.duracion"));
+            Thread.Sleep(5);
+        }
+
+        using (var exportar = telemetria.MedirExportar("evt_01"))
+        {
+            AssertTramo(entrega, exportar.Actividad, "evento.exportar");
+        }
+
+        using (var comprobar = telemetria.MedirComprobar("evt_01"))
+        {
+            AssertTramo(entrega, comprobar.Actividad, "evento.comprobar");
+        }
+
+        using (var commitear = telemetria.MedirCommitear("evt_01"))
+        {
+            AssertTramo(entrega, commitear.Actividad, "evento.commitear");
+        }
+
+        Assert.Equal(1, metricas.CuentaDoble("evento.aplicar.duracion"));
+        Assert.Equal(1, metricas.CuentaDoble("evento.exportar.duracion"));
+        Assert.Equal(1, metricas.CuentaDoble("evento.comprobar.duracion"));
+        Assert.Equal(1, metricas.CuentaDoble("evento.commitear.duracion"));
+
+        var medida = Assert.Single(
+            metricas.MedidasDobles,
+            candidata => candidata.Nombre == "evento.aplicar.duracion");
+        Assert.True(medida.Valor > 0);
+        Assert.Equal("ms", medida.Unidad);
+        Assert.Empty(medida.Etiquetas);
+    }
+
+    [Fact]
+    public void Counts_redeliveries_and_expired_leases()
+    {
+        var fuente = FuenteAislada();
+        using var metricas = new EscuchaDeMetricas(fuente);
+        using var telemetria = new Telemetria(fuente);
+
+        telemetria.Reentregas.Add(2);
+        telemetria.LeasesVencidos.Add(1);
+
+        Assert.Equal(2, metricas.Valor("eventos.reentregas"));
+        Assert.Equal(1, metricas.Valor("eventos.leases.vencidos"));
+    }
+
+    [Fact]
+    public void A_step_records_its_duration_once_without_a_listener()
+    {
+        var fuente = FuenteAislada();
+        using var metricas = new EscuchaDeMetricas(fuente);
+        using var telemetria = new Telemetria(fuente);
+
+        var tramo = telemetria.MedirAplicar("evt_01");
+        Assert.Null(tramo.Actividad);
+
+        tramo.Dispose();
+        tramo.Dispose();
+
+        Assert.Equal(1, metricas.CuentaDoble("evento.aplicar.duracion"));
+    }
+
+    private static string FuenteAislada() => "PruebaObservabilidad-" + Guid.NewGuid().ToString("N");
 
     [Fact]
     public void Uses_the_configured_source_name()
