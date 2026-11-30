@@ -2,7 +2,7 @@
 
 Una aplicación del portfolio se entrega como una casa con las puertas puestas: los controles no dependen de que alguien se acuerde de montarlos, sino de que vienen con el esqueleto. Este documento dice cuáles son, quién los mantiene y cómo se comprueba que están.
 
-> **Estado:** Runbook preparado (2026-11-24). Cada control existe en el repositorio que lo mantiene; los de los paquetes tienen prueba propia y los de configuración se comprueban en su repositorio. La comprobación conjunta, `check-linea-base`, está pendiente. La política por permiso y el emisor local llegan con `LL.Security` 0.4.0, pendiente de publicar.
+> **Estado:** Runbook preparado (2026-11-30). Cada control existe en el repositorio que lo mantiene; los de los paquetes tienen prueba propia y los de configuración se comprueban en su repositorio. La comprobación conjunta, `check-linea-base`, está pendiente. La política por permiso y el emisor local están en `LL.Security` desde `0.4.0`.
 >
 > **Para quién es:** para quien crea una aplicación y para quien revisa una existente.
 >

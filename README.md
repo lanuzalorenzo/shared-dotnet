@@ -4,7 +4,7 @@
 
 Cinco paquetes NuGet con los controles que repiten todas las APIs de este portfolio: cabeceras de seguridad, CORS cerrado por defecto, validación de tokens, límite por IP, ProblemDetails, HTTPS con HSTS, endpoint de salud, el cliente del contrato de la cola de eventos, el bucle que la consume y la observabilidad de ese recorrido. La lógica vive aquí una vez; cada API la instala y la fija por versión.
 
-> **Estado (2026-11-26).** `0.1.0` publicados con los tags `security/v0.1.0` y `hosting/v0.1.0`; `EcommerceApi` los consume desde el feed con `packages: read` y los checks del pipeline en verde. `LL.Security` `0.2.0` está publicado y añade la política de contenido ([ADR 0004](docs/adr/0004-csp-en-el-paquete.md)); `0.3.0` apaga la cabecera `Server` de Kestrel desde `UseSecurityHeaders` ([ADR 0005](docs/adr/0005-cabecera-server-en-el-paquete.md)) y se publica con el tag `security/v0.3.0`. La política por permiso y el emisor local de prueba llegan en `0.4.0` ([ADR 0006](docs/adr/0006-permisos-por-politica-y-emisor-local.md)), pendiente de publicación con el tag `security/v0.4.0`. `LL.Eventos.Client` `0.1.0` está publicado con el tag `eventos/v0.1.0` ([ADR 0007](docs/adr/0007-cliente-de-eventos.md)). `LL.Eventos.Worker` queda escrito y probado en el repositorio ([ADR 0008](docs/adr/0008-worker-de-consumo.md)), pendiente de publicación: primero `LL.Eventos.Client` `0.1.1`, que lee los nombres `snake_case` del contrato, y después `worker/v0.1.1`, que arrastra esa versión. `LL.Observabilidad` queda escrito y probado en el repositorio ([ADR 0009](docs/adr/0009-observabilidad-compartida.md)), pendiente de publicación con el tag `observabilidad/v0.1.1`, que añade las duraciones de fase y las señales de reentrega y lease vencido ([ADR 0010](docs/adr/0010-duraciones-y-reentregas.md)).
+> **Estado (2026-11-30).** Los cinco paquetes están publicados en el feed. `LL.Security` va por `0.5.0`: `0.2.0` añadió la política de contenido ([ADR 0004](docs/adr/0004-csp-en-el-paquete.md)), `0.3.0` apagó la cabecera `Server` de Kestrel ([ADR 0005](docs/adr/0005-cabecera-server-en-el-paquete.md)) y `0.4.0` la política por permiso y el emisor local de prueba ([ADR 0006](docs/adr/0006-permisos-por-politica-y-emisor-local.md)); `0.5.0` no toca `src/LL.Security` y solo sube `Microsoft.IdentityModel.*` a `8.23.0`, y se publicó para estrenar la prueba de consumo del paquete en el pipeline. `LL.Hosting` `0.1.0` cubre ProblemDetails, HTTPS y salud. `LL.Eventos.Client` `0.1.1` lee los nombres `snake_case` del contrato, corrección que llega con el worker ([ADR 0008](docs/adr/0008-worker-de-consumo.md)). `LL.Eventos.Worker` `0.1.1` consume esa versión ([ADR 0008](docs/adr/0008-worker-de-consumo.md)). `LL.Observabilidad` `0.1.1` une los nombres de trazas y métricas ([ADR 0009](docs/adr/0009-observabilidad-compartida.md)) con las duraciones de fase y las señales de reentrega y lease vencido ([ADR 0010](docs/adr/0010-duraciones-y-reentregas.md)). `EcommerceApi` fija `LL.Hosting` `0.1.0` y `LL.Security` `0.3.0`; sus checks pasan en el [run 45411139036](https://github.com/lanuzalorenzo/lab-api-local-azure/actions/runs/45411139036) (2026-11-24).
 
 Un control que vive en un documento depende de que cada equipo lo lea y lo copie bien. Uno que vive en un paquete se instala, se versiona y se audita una sola vez. Con un servicio la diferencia es pequeña; con veinte, es la diferencia entre revisar veinte copias a mano y revisar el original.
 
@@ -19,8 +19,8 @@ Qué debe tener toda aplicación del portfolio, dónde vive cada control, cómo 
 | `LL.Security` | Cabeceras de seguridad con la `Server` de Kestrel apagada, política de contenido, CORS sin orígenes por defecto, JWT endurecido, política por permiso y límite por IP | OWASP API8, API4 y API5 |
 | `LL.Hosting` | ProblemDetails, redirección a HTTPS con HSTS y salud anónima | Errores sin formato estable y sonda con token |
 | `LL.Eventos.Client` | Publicar, reclamar, ack y nack sobre el contrato v1, con identificador ULID como clave de idempotencia y reintento de la publicación | Un cliente HTTP distinto en cada consumidor de la cola |
-| `LL.Eventos.Worker` (pendiente de publicación) | Bucle de consumo con concurrencia acotada, ack con el hash del commit, nack con motivo, apagado que devuelve el lease y sonda de atasco | Un bucle copiado en cada consumidor, con leases vencidos o entregas retenidas al apagar |
-| `LL.Observabilidad` (pendiente de publicación) | Fuente única de trazas y métricas con los nombres de la cola, correlación por `evento.id`, tramos hijos opcionales del recorrido, propagación W3C entre publicar y ack y registro que no copia la carga | Nombres de telemetría y líneas de registro distintos en cada consumidor |
+| `LL.Eventos.Worker` | Bucle de consumo con concurrencia acotada, ack con el hash del commit, nack con motivo, apagado que devuelve el lease y sonda de atasco | Un bucle copiado en cada consumidor, con leases vencidos o entregas retenidas al apagar |
+| `LL.Observabilidad` | Fuente única de trazas y métricas con los nombres de la cola, correlación por `evento.id`, tramos hijos opcionales del recorrido, propagación W3C entre publicar y ack y registro que no copia la carga | Nombres de telemetría y líneas de registro distintos en cada consumidor |
 
 El prefijo `LL` es el monograma —dos eles—, no una abreviatura suelta. El feed de GitHub Packages añade el propietario a la ruta, así que un identificador corto no queda expuesto a que otro publicador use el mismo.
 
@@ -45,7 +45,7 @@ if (siguiente is not null)
 
 La publicación sin identificador genera un ULID; con identificador, repetirla es idempotente. El cliente exige un `HttpClient` con `BaseAddress` y no registra el transporte por su cuenta.
 
-El `0.1.0` publicado no lee los nombres `snake_case` de la respuesta: las fechas y el lease llegan vacíos. La corrección va en `0.1.1`, pendiente de publicación; hasta entonces, no interpretes `PublicadoEn` ni `LeaseHasta` del paquete instalado.
+El `0.1.0` no leía los nombres `snake_case` de la respuesta: las fechas y el lease llegaban vacíos. `0.1.1` los lee; si sigues fijado a `0.1.0`, no interpretes `PublicadoEn` ni `LeaseHasta` del paquete instalado.
 
 ### `LL.Eventos.Worker`
 
@@ -179,6 +179,8 @@ El consumidor añade el feed y las credenciales en su `nuget.config`:
 GitHub Packages exige autenticación incluso para leer paquetes públicos. El consumidor exporta el PAT como `GH_PACKAGES_TOKEN`, no como `GITHUB_TOKEN`: `gh` y Git leen esta última como la credencial de la sesión y un token sin `repo` deja los `push` en `403`. En CI, `secrets.GITHUB_TOKEN` se mapea a `GH_PACKAGES_TOKEN` en el job que restaura.
 
 Si algún día el paquete debe instalarse sin credenciales, el destino es nuget.org, con el prefijo reservado y una decisión escrita.
+
+Antes del push, el job empaqueta solo el proyecto del tag y prueba el `.nupkg` en un proyecto limpio: lo instala desde el feed local, resuelve las dependencias `LL.*` desde GitHub Packages con el token del flujo, lo compila y ejecuta un programa que carga el ensamblado y sus dependencias. No llama a la API del paquete: comprueba que se instala y arranca. Si falla, el tag se queda sin publicar. El mismo job admite un lanzamiento manual con el tag como entrada: recorre todo hasta el push y se detiene antes, para validar el pipeline con una versión que aún no exista.
 
 ## Verificación
 
