@@ -37,15 +37,20 @@ jobs:
           package="${TAG%%/*}"
           version="${TAG#*/v}"
           case "$package" in
-            security) project="src/LL.Security/LL.Security.csproj" ;;
-            hosting)  project="src/LL.Hosting/LL.Hosting.csproj" ;;
-            eventos)  project="src/LL.Eventos.Client/LL.Eventos.Client.csproj" ;;
-            # El worker arrastra al cliente: su tag fija también la versión de la dependencia.
-            worker)   project="src/LL.Eventos.Worker/LL.Eventos.Worker.csproj" ;;
-            observabilidad) project="src/LL.Observabilidad/LL.Observabilidad.csproj" ;;
+            security) project="src/LL.Security/LL.Security.csproj"; package_id="LL.Security"; smoke="LL.Security.DenyByDefaultCorsOptions" ;;
+            hosting)  project="src/LL.Hosting/LL.Hosting.csproj"; package_id="LL.Hosting"; smoke="LL.Hosting.TransportSecurityOptions" ;;
+            eventos)  project="src/LL.Eventos.Client/LL.Eventos.Client.csproj"; package_id="LL.Eventos.Client"; smoke="LL.Eventos.Client.EventosClientOptions" ;;
+            worker)   project="src/LL.Eventos.Worker/LL.Eventos.Worker.csproj"; package_id="LL.Eventos.Worker"; smoke="LL.Eventos.Worker.EventosWorkerOptions" ;;
+            observabilidad) project="src/LL.Observabilidad/LL.Observabilidad.csproj"; package_id="LL.Observabilidad"; smoke="LL.Observabilidad.OpcionesDeObservabilidad" ;;
             *) echo "Paquete desconocido en el tag: $package"; exit 1 ;;
           esac
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Versión no válida en el tag: $version"
+            exit 1
+          fi
           echo "project=$project" >> "$GITHUB_OUTPUT"
+          echo "package_id=$package_id" >> "$GITHUB_OUTPUT"
+          echo "smoke=$smoke" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Restaurar dependencias
@@ -67,10 +72,60 @@ jobs:
           -p:Version=${{ steps.target.outputs.version }}
           -o "$RUNNER_TEMP/paquetes"
 
-      - name: Publicar en GitHub Packages
+      - name: Probar el paquete como consumidor
+        env:
+          PACKAGE_ID: ${{ steps.target.outputs.package_id }}
+          VERSION: ${{ steps.target.outputs.version }}
+          SMOKE: ${{ steps.target.outputs.smoke }}
+          OWNER: ${{ github.repository_owner }}
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          nupkg="$(find "$RUNNER_TEMP/paquetes" -name '*.nupkg' -print -quit)"
+          consumo="$RUNNER_TEMP/consumo"
+          dotnet new web -n Consumo -o "$consumo" -f net10.0 --no-restore
+          umask 077
+          trap 'rm -f "$consumo/NuGet.config"' EXIT
+          cat > "$consumo/NuGet.config" <<EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="local" value="$RUNNER_TEMP/paquetes" />
+              <add key="github" value="https://nuget.pkg.github.com/${OWNER}/index.json" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <packageSourceCredentials>
+              <github>
+                <add key="Username" value="${ACTOR}" />
+                <add key="ClearTextPassword" value="${TOKEN}" />
+              </github>
+            </packageSourceCredentials>
+          </configuration>
+          EOF
+          dotnet add "$consumo/Consumo.csproj" package "$PACKAGE_ID" --version "$VERSION"
+          rm -f "$consumo/NuGet.config"
+          unset TOKEN
+          cat > "$consumo/Program.cs" <<EOF
+          var assembly = typeof($SMOKE).Assembly;
+          foreach (var reference in assembly.GetReferencedAssemblies())
+          {
+              System.Reflection.Assembly.Load(reference);
+          }
+          Console.WriteLine(assembly.FullName);
+          EOF
+          dotnet build "$consumo/Consumo.csproj" -c Release --no-restore
+          dotnet run --project "$consumo/Consumo.csproj" -c Release --no-build
+
+      - name: Publicar en GitHub Packages
+        env:
+          PACKAGE_ID: ${{ steps.target.outputs.package_id }}
+          VERSION: ${{ steps.target.outputs.version }}
+        run: |
+          set -euo pipefail
+          nupkg="$RUNNER_TEMP/paquetes/${PACKAGE_ID}.${VERSION}.nupkg"
+          test -f "$nupkg"
+          # Si la versión ya existe, --skip-duplicate deja el job en verde sin publicar.
           dotnet nuget push "$nupkg" \
             --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
             --api-key "${{ secrets.GITHUB_TOKEN }}" \
