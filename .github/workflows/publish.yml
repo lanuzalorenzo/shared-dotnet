@@ -63,6 +63,15 @@ jobs:
           echo "smoke=$smoke" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      - name: Comprobar que el cliente del worker está en el feed
+        if: steps.target.outputs.package_id == 'LL.Eventos.Worker'
+        env:
+          OWNER: ${{ github.repository_owner }}
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.target.outputs.version }}
+        run: ./scripts/check-worker-client-in-feed.sh
+
       - name: Restaurar dependencias
         run: dotnet restore SharedDotnet.sln
 
