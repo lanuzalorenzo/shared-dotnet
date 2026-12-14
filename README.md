@@ -180,7 +180,7 @@ GitHub Packages exige autenticación incluso para leer paquetes públicos. El co
 
 Si algún día el paquete debe instalarse sin credenciales, el destino es nuget.org, con el prefijo reservado y una decisión escrita.
 
-Antes del push, el job empaqueta solo el proyecto del tag y prueba el `.nupkg` en un proyecto limpio: lo instala desde el feed local, resuelve las dependencias `LL.*` desde GitHub Packages con el token del flujo, lo compila y ejecuta un programa que carga el ensamblado y sus dependencias. No llama a la API del paquete: comprueba que se instala y arranca. Si falla, el tag se queda sin publicar. El mismo job admite un lanzamiento manual con el tag como entrada: recorre todo hasta el push y se detiene antes, para validar el pipeline con una versión que aún no exista.
+Antes del push, el job empaqueta solo el proyecto del tag y prueba el `.nupkg` en un proyecto limpio: lo instala desde el feed local, resuelve las dependencias `LL.*` desde GitHub Packages con el token del flujo, lo compila y ejecuta un programa que carga el ensamblado y sus dependencias. No llama a la API del paquete: comprueba que se instala y arranca. Si falla, el tag se queda sin publicar. Para `worker/v*`, antes de restaurar el resto comprueba que `LL.Eventos.Client` de la misma versión exacta está en el feed; si falta, el tag falla sin publicar y remite a publicar primero `eventos/v*`. El mismo job admite un lanzamiento manual con el tag como entrada: recorre todo hasta el push y se detiene antes, para validar el pipeline con una versión que aún no exista.
 
 ## Verificación
 
