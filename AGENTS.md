@@ -17,6 +17,7 @@ Paquetes NuGet con los controles que comparten las APIs del portfolio. Este repo
 ## Reglas
 
 - Sin secretos, credenciales ni datos personales. Los ejemplos usan valores ficticios.
+- **Sin rutas locales ni repos privados:** no se añaden rutas locales del equipo (prefijos de directorio personal o `~`) ni menciones o enlaces a repositorios privados en archivos nuevos, modificados o commits nuevos; en documentos, scripts y evidencias se usan rutas relativas al clon o variables. El historial completo se revisa antes de abrir o publicar un cambio y la exposición histórica se documenta sin reescribir para ocultar errores.
 - La auditoría de dependencias falla la compilación ante cualquier vulnerabilidad conocida: `NuGetAudit` en modo `all` y `NU1901`–`NU1904` como errores.
 - Dependabot mantiene NuGet y GitHub Actions; una actualización de parche o menor se fusiona sola si el pipeline pasa.
 - Sin configuración de un consumidor concreto dentro de un paquete: todo entra por opciones y se valida en el registro.
