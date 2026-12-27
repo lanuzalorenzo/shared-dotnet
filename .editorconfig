@@ -13,3 +13,7 @@ indent_size = 2
 
 [*.md]
 trim_trailing_whitespace = false
+
+# Los nombres de prueba con guiones bajos describen el caso y se leen mejor así.
+[tests/**]
+dotnet_diagnostic.CA1707.severity = none

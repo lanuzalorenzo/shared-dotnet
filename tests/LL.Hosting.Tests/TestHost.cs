@@ -21,7 +21,7 @@ internal static class TestHost
 
         if (httpsPort is not null)
         {
-            builder.WebHost.UseSetting("HTTPS_PORT", httpsPort.Value.ToString());
+            builder.WebHost.UseSetting("HTTPS_PORT", httpsPort.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         configureServices?.Invoke(builder);

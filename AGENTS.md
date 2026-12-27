@@ -12,6 +12,7 @@ Paquetes NuGet con los controles que comparten las APIs del portfolio. Este repo
 - `tests/`: una prueba por contrato. Los controles de servidor usan `WebApplication` y `TestServer`, y arrancan Kestrel real cuando la cabecera la escribe el servidor; los clientes HTTP usan un `HttpMessageHandler` doble. Cada proyecto de pruebas prueba su paquete, no el consumidor.
 - `docs/adr/`: decisiones estructurales. Toda decisión de este tipo se escribe antes de cambiar el código.
 - `docs/linea-base.md`: qué debe tener toda aplicación, con cada control, su dueño, cómo se monta y cómo se prueba.
+- `docs/convenciones-de-codigo.md`: la guía pública de DDD pragmático, SOLID, TDD, código limpio, errores, configuración centralizada y pruebas que siguen las aplicaciones y plantillas.
 - `assets/iconos/`: icono del README, con su especificación.
 
 ## Reglas
@@ -27,6 +28,14 @@ Paquetes NuGet con los controles que comparten las APIs del portfolio. Este repo
 - El identificador del paquete es `LL.<Capacidad>` y el espacio de nombres coincide. No se crean paquetes de conveniencia que envuelvan una línea.
 - `Directory.Packages.props` es la única fuente de versiones de dependencias.
 - La versión de .NET, las actualizaciones mayores y las dependencias directas y transitivas siguen la [política de plataforma](https://github.com/lanuzalorenzo/core/blob/main/docs/versiones-y-dependencias.md): LTS, mayores de la familia bloqueados y pin de transitivas en el centro.
+
+## Código
+
+Este repositorio es dueño de la [guía de convenciones de código](docs/convenciones-de-codigo.md) que siguen todas las aplicaciones y plantillas: DDD pragmático, SOLID, TDD, código limpio, errores y pruebas. Aquí se aplica sin excepción y, además:
+
+- Los paquetes son la pieza compartida: una interfaz pequeña del consumidor, sin estado estático mutable ni service locator; las opciones se enlazan y validan al arrancar.
+- Las pruebas siguen el ciclo rojo-verde-refactor; dominio y lógica con dobles, sin red ni esperas, y cada control tiene la suya antes de publicarse.
+- `Directory.Build.props` y `Directory.Packages.props` son la fuente única de compilación y versiones: `AnalysisLevel` `latest-recommended`, `EnforceCodeStyleInBuild`, avisos como errores y auditoría de NuGet. Los `.csproj` solo declaran referencias, sin `Version` ni propiedades repetidas.
 
 ## Verificación
 
