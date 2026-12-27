@@ -13,7 +13,7 @@ namespace LL.Eventos.Worker;
 /// entrega del evento. Al apagarse deja de reclamar, da un plazo a lo empezado
 /// y devuelve con nack lo que no terminó, para no retener el lease.
 /// </summary>
-public sealed class EventosWorker : BackgroundService
+public sealed partial class EventosWorker : BackgroundService
 {
     private const int LargoMaximoDelMotivo = 300;
     private static readonly TimeSpan MargenFinal = TimeSpan.FromSeconds(1);
@@ -73,13 +73,11 @@ public sealed class EventosWorker : BackgroundService
         }
 
         // El plazo venció con entregas abiertas: se cancelan y se devuelve el lease.
-        _registro.LogWarning(
-            "Apagado sin margen: se devuelven {Pendientes} entregas sin cerrar.",
-            _pendientes.Count);
+        LogApagadoSinMargen(_registro, _pendientes.Count);
 
         await plazo.CancelAsync().ConfigureAwait(false);
         await DevolverPendientesAsync().ConfigureAwait(false);
-        await Task.WhenAny(Task.WhenAll(bucles), Task.Delay(MargenFinal)).ConfigureAwait(false);
+        await Task.WhenAny(Task.WhenAll(bucles), Task.Delay(MargenFinal, CancellationToken.None)).ConfigureAwait(false);
     }
 
     private async Task BucleAsync(CancellationToken parada, CancellationToken plazo)
@@ -101,9 +99,7 @@ public sealed class EventosWorker : BackgroundService
                 }
                 catch (Exception excepcion)
                 {
-                    _registro.LogWarning(
-                        "Fallo al reclamar: {Error}; se reintenta tras la espera.",
-                        excepcion.GetType().Name);
+                    LogFalloAlReclamar(_registro, excepcion.GetType().Name);
                     await EsperarAsync(_opciones.EsperaTrasError, parada).ConfigureAwait(false);
                     continue;
                 }
@@ -123,8 +119,7 @@ public sealed class EventosWorker : BackgroundService
                 {
                     // Sin identificador no se puede ackear ni nackear: la entrega
                     // queda retenida hasta que venza el lease y el reclamo se repite.
-                    _registro.LogWarning(
-                        "El reclamo no trajo identificador; no se puede cerrar la entrega.");
+                    LogReclamoSinIdentificador(_registro);
                     await EsperarAsync(_opciones.EsperaTrasError, parada).ConfigureAwait(false);
                     continue;
                 }
@@ -151,9 +146,7 @@ public sealed class EventosWorker : BackgroundService
         catch (Exception excepcion)
         {
             // Un fallo no previsto detiene ese bucle; queda registrado.
-            _registro.LogError(
-                "El bucle de consumo se detuvo por {Error}.",
-                excepcion.GetType().Name);
+            LogBucleDetenido(_registro, excepcion.GetType().Name);
         }
     }
 
@@ -203,11 +196,7 @@ public sealed class EventosWorker : BackgroundService
 
         if (fallo is not null)
         {
-            _registro.LogWarning(
-                "El evento {Evento} (intento {Intento}) no se aplicó: {Error}.",
-                evento.Id,
-                evento.Intentos,
-                fallo.GetType().Name);
+            LogNoAplicado(_registro, evento.Id, evento.Intentos, fallo.GetType().Name);
             await RechazarAsync(evento, Motivo(fallo)).ConfigureAwait(false);
             return;
         }
@@ -220,19 +209,11 @@ public sealed class EventosWorker : BackgroundService
         }
         catch (EventosClientException excepcion)
         {
-            _registro.LogWarning(
-                "No se pudo cerrar el evento {Evento} (intento {Intento}): {Estado}.",
-                evento.Id,
-                evento.Intentos,
-                excepcion.Estado);
+            LogNoCerrado(_registro, evento.Id, evento.Intentos, excepcion.Estado);
         }
         catch (Exception excepcion)
         {
-            _registro.LogWarning(
-                "No se pudo cerrar el evento {Evento} (intento {Intento}): {Error}.",
-                evento.Id,
-                evento.Intentos,
-                excepcion.GetType().Name);
+            LogNoCerradoPorError(_registro, evento.Id, evento.Intentos, excepcion.GetType().Name);
         }
     }
 
@@ -247,19 +228,11 @@ public sealed class EventosWorker : BackgroundService
         catch (EventosClientException excepcion)
         {
             // 409: el lease o el testigo cambiaron; la cola ya reasignó el trabajo.
-            _registro.LogWarning(
-                "No se pudo rechazar el evento {Evento} (intento {Intento}): {Estado}.",
-                evento.Id,
-                evento.Intentos,
-                excepcion.Estado);
+            LogNoRechazado(_registro, evento.Id, evento.Intentos, excepcion.Estado);
         }
         catch (Exception excepcion)
         {
-            _registro.LogWarning(
-                "No se pudo rechazar el evento {Evento} (intento {Intento}): {Error}.",
-                evento.Id,
-                evento.Intentos,
-                excepcion.GetType().Name);
+            LogNoRechazadoPorError(_registro, evento.Id, evento.Intentos, excepcion.GetType().Name);
         }
     }
 
@@ -294,26 +267,15 @@ public sealed class EventosWorker : BackgroundService
             await _cliente
                 .NackAsync(entrega.Id, "apagado", entrega.Intento, CancellationToken.None)
                 .ConfigureAwait(false);
-            _registro.LogInformation(
-                "Entrega devuelta al apagar: {Evento} (intento {Intento}).",
-                entrega.Id,
-                entrega.Intento);
+            LogEntregaDevuelta(_registro, entrega.Id, entrega.Intento);
         }
         catch (EventosClientException excepcion)
         {
-            _registro.LogWarning(
-                "No se pudo devolver la entrega {Evento} (intento {Intento}): {Estado}.",
-                entrega.Id,
-                entrega.Intento,
-                excepcion.Estado);
+            LogNoDevuelta(_registro, entrega.Id, entrega.Intento, excepcion.Estado);
         }
         catch (Exception excepcion)
         {
-            _registro.LogWarning(
-                "No se pudo devolver la entrega {Evento} (intento {Intento}): {Error}.",
-                entrega.Id,
-                entrega.Intento,
-                excepcion.GetType().Name);
+            LogNoDevueltaPorError(_registro, entrega.Id, entrega.Intento, excepcion.GetType().Name);
         }
     }
 
@@ -339,6 +301,42 @@ public sealed class EventosWorker : BackgroundService
             ? motivo
             : motivo[..LargoMaximoDelMotivo];
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Apagado sin margen: se devuelven {Pendientes} entregas sin cerrar.")]
+    private static partial void LogApagadoSinMargen(ILogger logger, int pendientes);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Fallo al reclamar: {Error}; se reintenta tras la espera.")]
+    private static partial void LogFalloAlReclamar(ILogger logger, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "El reclamo no trajo identificador; no se puede cerrar la entrega.")]
+    private static partial void LogReclamoSinIdentificador(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "El bucle de consumo se detuvo por {Error}.")]
+    private static partial void LogBucleDetenido(ILogger logger, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "El evento {Evento} (intento {Intento}) no se aplicó: {Error}.")]
+    private static partial void LogNoAplicado(ILogger logger, string evento, int intento, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "No se pudo cerrar el evento {Evento} (intento {Intento}): {Estado}.")]
+    private static partial void LogNoCerrado(ILogger logger, string evento, int intento, System.Net.HttpStatusCode? estado);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "No se pudo cerrar el evento {Evento} (intento {Intento}): {Error}.")]
+    private static partial void LogNoCerradoPorError(ILogger logger, string evento, int intento, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "No se pudo rechazar el evento {Evento} (intento {Intento}): {Estado}.")]
+    private static partial void LogNoRechazado(ILogger logger, string evento, int intento, System.Net.HttpStatusCode? estado);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "No se pudo rechazar el evento {Evento} (intento {Intento}): {Error}.")]
+    private static partial void LogNoRechazadoPorError(ILogger logger, string evento, int intento, string error);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Entrega devuelta al apagar: {Evento} (intento {Intento}).")]
+    private static partial void LogEntregaDevuelta(ILogger logger, string evento, int intento);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "No se pudo devolver la entrega {Evento} (intento {Intento}): {Estado}.")]
+    private static partial void LogNoDevuelta(ILogger logger, string evento, int intento, System.Net.HttpStatusCode? estado);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "No se pudo devolver la entrega {Evento} (intento {Intento}): {Error}.")]
+    private static partial void LogNoDevueltaPorError(ILogger logger, string evento, int intento, string error);
 
     /// <summary>Una entrega concreta: el mismo evento puede reentregarse con otro intento.</summary>
     private readonly record struct Entrega(string Id, int Intento);

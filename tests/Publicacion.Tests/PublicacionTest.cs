@@ -125,7 +125,7 @@ public sealed class PublicacionTest : IClassFixture<FeedDelCliente>
         public override string ToString()
         {
             var texto = new StringBuilder();
-            texto.AppendLine($"Salida ({ExitCode}):");
+            texto.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Salida ({ExitCode}):");
             texto.AppendLine(Salida);
             texto.AppendLine("Error:");
             texto.AppendLine(Error);

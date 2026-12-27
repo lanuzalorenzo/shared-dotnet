@@ -8,7 +8,7 @@ namespace LL.Observabilidad;
 /// no puede acabar en el registro por descuido. El mensaje de una excepción
 /// tampoco se escribe, porque puede contenerla.
 /// </summary>
-public sealed class RegistroDeEventos
+public sealed partial class RegistroDeEventos
 {
     private const string SinTipo = "sin tipo";
 
@@ -36,29 +36,22 @@ public sealed class RegistroDeEventos
     /// <summary>Evento publicado y confirmado por la cola.</summary>
     public void Publicado(string eventoId, string? tipo = null)
     {
-        _registro.LogInformation(
-            "Evento {Evento} publicado: {Tipo}.",
-            Validar(eventoId),
-            tipo ?? SinTipo);
+        eventoId = Validar(eventoId);
+        LogPublicado(_registro, eventoId, tipo ?? SinTipo);
     }
 
     /// <summary>Entrega reclamada con su lease.</summary>
     public void Reclamado(string eventoId, string? tipo = null, int? intentos = null)
     {
-        _registro.LogInformation(
-            "Evento {Evento} reclamado: {Tipo} (intento {Intento}).",
-            Validar(eventoId),
-            tipo ?? SinTipo,
-            intentos);
+        eventoId = Validar(eventoId);
+        LogReclamado(_registro, eventoId, tipo ?? SinTipo, intentos);
     }
 
     /// <summary>Evento aplicado y cerrado con ack.</summary>
     public void Aplicado(string eventoId, string? tipo = null)
     {
-        _registro.LogInformation(
-            "Evento {Evento} aplicado: {Tipo}.",
-            Validar(eventoId),
-            tipo ?? SinTipo);
+        eventoId = Validar(eventoId);
+        LogAplicado(_registro, eventoId, tipo ?? SinTipo);
     }
 
     /// <summary>
@@ -68,23 +61,32 @@ public sealed class RegistroDeEventos
     public void Fallido(string eventoId, Exception error, string? tipo = null)
     {
         ArgumentNullException.ThrowIfNull(error);
+        eventoId = Validar(eventoId);
 
-        _registro.LogWarning(
-            "Evento {Evento} fallido: {Tipo}; {Error}.",
-            Validar(eventoId),
-            tipo ?? SinTipo,
-            error.GetType().Name);
+        LogFallido(_registro, eventoId, tipo ?? SinTipo, error.GetType().Name);
     }
 
     /// <summary>Evento apartado en muerto después de agotar los intentos.</summary>
     public void Muerto(string eventoId, string? tipo = null, int? intentos = null)
     {
-        _registro.LogWarning(
-            "Evento {Evento} apartado en muerto: {Tipo} (intento {Intento}).",
-            Validar(eventoId),
-            tipo ?? SinTipo,
-            intentos);
+        eventoId = Validar(eventoId);
+        LogMuerto(_registro, eventoId, tipo ?? SinTipo, intentos);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Evento {Evento} publicado: {Tipo}.")]
+    private static partial void LogPublicado(ILogger logger, string evento, string tipo);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Evento {Evento} reclamado: {Tipo} (intento {Intento}).")]
+    private static partial void LogReclamado(ILogger logger, string evento, string tipo, int? intento);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Evento {Evento} aplicado: {Tipo}.")]
+    private static partial void LogAplicado(ILogger logger, string evento, string tipo);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Evento {Evento} fallido: {Tipo}; {Error}.")]
+    private static partial void LogFallido(ILogger logger, string evento, string tipo, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Evento {Evento} apartado en muerto: {Tipo} (intento {Intento}).")]
+    private static partial void LogMuerto(ILogger logger, string evento, string tipo, int? intento);
 
     private static string Validar(string eventoId)
     {
