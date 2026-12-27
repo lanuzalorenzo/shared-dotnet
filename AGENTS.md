@@ -47,7 +47,7 @@ dotnet format SharedDotnet.sln --verify-no-changes --no-restore
 gitleaks detect --source . --redact --verbose --exit-code 2
 ```
 
-El CI llama al workflow `dotnet.yml` de `lanuzalorenzo/core` y escanea secretos con Gitleaks sobre el historial completo. Los hooks locales (Gitleaks y formato de commit) se instalan con `scripts/install-git-hooks.sh` y se comprueban con `--check`; son un aviso temprano, no sustituyen al CI. Un cambio está listo cuando el pipeline pasa en verde y los comandos anteriores no fallan.
+El CI llama al workflow `dotnet.yml` de [`lanuzalorenzo/core`](https://github.com/lanuzalorenzo/core) y escanea secretos con Gitleaks sobre el historial completo. Los hooks locales (Gitleaks y formato de commit) se instalan con `scripts/install-git-hooks.sh` y se comprueban con `--check`; son un aviso temprano, no sustituyen al CI. Un cambio está listo cuando el pipeline pasa en verde y los comandos anteriores no fallan.
 
 ## Versionado y publicación
 
@@ -60,4 +60,4 @@ El CI llama al workflow `dotnet.yml` de `lanuzalorenzo/core` y escanea secretos 
 
 Formato: `type(scope): imperative summary in English`. Tipos: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`. Scopes: `security`, `hosting`, `eventos`, `worker`, `observabilidad`, `ci`, `docs`, `deps`, `repo`. Asunto imperativo, conciso y en inglés. El título de la PR y el commit de squash siguen el mismo formato; Dependabot se normaliza a `chore(deps): bump ...`.
 
-Los cambios entran por rama y pull request. El commit inicial se hizo sobre `main` porque el repositorio aún no tenía ramas; es la única excepción y no se repite.
+Los cambios entran por rama y pull request; `main` exige los checks del repositorio y rama actualizada, y no se hace push directo. La línea base pública se aplica sin excepción: Gitleaks sobre el historial completo, Dependabot con auto-merge de parche y minor, política de eventos para `pull_request_target`, permisos mínimos y `main` protegida.
