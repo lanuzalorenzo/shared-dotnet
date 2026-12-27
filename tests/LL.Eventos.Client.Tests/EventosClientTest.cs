@@ -96,7 +96,7 @@ public sealed class EventosClientTest
         doble.Encolar(HttpStatusCode.ServiceUnavailable);
         doble.Encolar(HttpStatusCode.Created, UnEvento);
 
-        await cliente.PublishAsync("pedido.creado", JsonDocument.Parse("{}").RootElement.Clone(), id);
+        await cliente.PublishAsync("pedido.creado", JsonElement.Parse("{}"), id);
 
         Assert.Equal(2, doble.Peticiones.Count);
         Assert.All(doble.Peticiones, peticion => Assert.Contains($"\"id\":\"{id}\"", peticion.Cuerpo));
@@ -122,7 +122,7 @@ public sealed class EventosClientTest
         var (cliente, _) = Crear();
 
         await Assert.ThrowsAsync<ArgumentException>(
-            () => cliente.PublishAsync("pedido.creado", JsonDocument.Parse("{}").RootElement.Clone(), "42"));
+            () => cliente.PublishAsync("pedido.creado", JsonElement.Parse("{}"), "42"));
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public sealed class EventosClientTest
             """{ "title": "Solicitud inválida", "detail": "El tipo no es válido." }""");
 
         var excepcion = await Assert.ThrowsAsync<EventosClientException>(
-            () => cliente.PublishAsync("no valido", JsonDocument.Parse("{}").RootElement.Clone()));
+            () => cliente.PublishAsync("no valido", JsonElement.Parse("{}")));
 
         Assert.Equal(HttpStatusCode.BadRequest, excepcion.Estado);
         Assert.Equal("El tipo no es válido.", excepcion.Detalle);
@@ -147,7 +147,7 @@ public sealed class EventosClientTest
         doble.EncolarFallo(new HttpRequestException("sin red"));
 
         var excepcion = await Assert.ThrowsAsync<EventosClientException>(
-            () => cliente.PublishAsync("pedido.creado", JsonDocument.Parse("{}").RootElement.Clone()));
+            () => cliente.PublishAsync("pedido.creado", JsonElement.Parse("{}")));
 
         Assert.Null(excepcion.Estado);
         Assert.Contains("sin red", excepcion.Message);
@@ -161,7 +161,7 @@ public sealed class EventosClientTest
         doble.EncolarFallo(new HttpRequestException("sin red"));
         doble.Encolar(HttpStatusCode.Created, UnEvento);
 
-        await cliente.PublishAsync("pedido.creado", JsonDocument.Parse("{}").RootElement.Clone(), id);
+        await cliente.PublishAsync("pedido.creado", JsonElement.Parse("{}"), id);
 
         Assert.Equal(2, doble.Peticiones.Count);
         Assert.All(doble.Peticiones, peticion => Assert.Contains($"\"id\":\"{id}\"", peticion.Cuerpo));
@@ -186,7 +186,7 @@ public sealed class EventosClientTest
         doble.Encolar(HttpStatusCode.Created, "no-json");
 
         var excepcion = await Assert.ThrowsAsync<EventosClientException>(
-            () => cliente.PublishAsync("pedido.creado", JsonDocument.Parse("{}").RootElement.Clone()));
+            () => cliente.PublishAsync("pedido.creado", JsonElement.Parse("{}")));
 
         Assert.Equal(HttpStatusCode.Created, excepcion.Estado);
         Assert.IsType<JsonException>(excepcion.InnerException);
