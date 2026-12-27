@@ -25,4 +25,4 @@ Motivos:
 - Las plantillas consumen este repositorio y `core` por versión publicada, nunca por ruta: `dotnet add package` y `uses: …@vX.Y`.
 - Cambiar una plantilla no obliga a versionar ni publicar un paquete de controles, y al revés.
 - Se rechaza publicarlas como paquetes `LL.*` aquí: unifica el feed a costa de mezclar dos ciclos y de romper el alcance de ADR-0001.
-- Se crean tres plantillas separadas —`ll-api`, `ll-blazor` y `ll-nuget`— y las plantillas no se publican como paquete: cada una se instala con `dotnet new install` desde su carpeta.
+- Se crean tres plantillas separadas —`ll-api`, `ll-blazor` y `ll-nuget`— y las plantillas no se publican como paquete: cada una se instala con `dotnet new install` desde su carpeta. El recorrido de verificación las empaqueta en un `.nupkg` local y las instala desde ese paquete sin publicarlo en ningún feed.
