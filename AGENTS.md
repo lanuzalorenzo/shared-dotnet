@@ -47,7 +47,7 @@ dotnet format SharedDotnet.sln --verify-no-changes --no-restore
 gitleaks detect --source . --redact --verbose --exit-code 2
 ```
 
-El CI llama al workflow `dotnet.yml` de [`lanuzalorenzo/core`](https://github.com/lanuzalorenzo/core) y escanea secretos con Gitleaks sobre el historial completo. Los hooks locales (Gitleaks y formato de commit) se instalan con `scripts/install-git-hooks.sh` y se comprueban con `--check`; son un aviso temprano, no sustituyen al CI. Un cambio está listo cuando el pipeline pasa en verde y los comandos anteriores no fallan.
+El CI llama al workflow `dotnet.yml` de [`lanuzalorenzo/core`](https://github.com/lanuzalorenzo/core), escanea secretos con Gitleaks sobre el historial completo y comprueba la cabecera y los estados de la documentación con `check-docs`. Los hooks locales (Gitleaks y formato de commit) se instalan con `scripts/install-git-hooks.sh` y se comprueban con `--check`; son un aviso temprano, no sustituyen al CI. Un cambio está listo cuando el pipeline pasa en verde y los comandos anteriores no fallan.
 
 ## Versionado y publicación
 
