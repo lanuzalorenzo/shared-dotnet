@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    uses: lanuzalorenzo/core/.github/workflows/dotnet.yml@v1.12
+    uses: lanuzalorenzo/core/.github/workflows/dotnet.yml@v1.13
     with:
       solution: SharedDotnet.sln
 
@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Comprobar la versión de plataforma
-        uses: lanuzalorenzo/core/actions/check-platform@v1.12
+        uses: lanuzalorenzo/core/actions/check-platform@v1.13
 
   docs:
     name: Cabecera y estados de la documentación
@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Comprobar la documentación
-        uses: lanuzalorenzo/core/actions/check-docs@main
+        uses: lanuzalorenzo/core/actions/check-docs@v1.13
 
   secret-scanning:
     name: Detección de secretos (historial completo)
@@ -46,4 +46,4 @@ jobs:
           fetch-depth: 0
 
       - name: Escanear secretos con Gitleaks
-        uses: lanuzalorenzo/core/actions/gitleaks@v1.12
+        uses: lanuzalorenzo/core/actions/gitleaks@v1.13
