@@ -26,6 +26,16 @@ jobs:
       - name: Comprobar la versión de plataforma
         uses: lanuzalorenzo/core/actions/check-platform@v1.12
 
+  docs:
+    name: Cabecera y estados de la documentación
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v7
+
+      - name: Comprobar la documentación
+        uses: lanuzalorenzo/core/actions/check-docs@main
+
   secret-scanning:
     name: Detección de secretos (historial completo)
     runs-on: ubuntu-latest
